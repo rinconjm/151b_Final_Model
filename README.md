@@ -1,27 +1,23 @@
-# cs151b_final — Qwen3-4B-Thinking math reasoning (CSE 151B Kaggle)
+# CSE 151B — Qwen3-4B-Thinking Math Reasoning
 
-Final submission package. One command reproduces the submission CSV end-to-end.
-
-## GPU & approximate inference time
+## GPU & Approximate Inference Time
 
 - **GPU used:** single **NVIDIA B200**.
-- **Approx. full inference time:** **~1–2 hours** for the complete run — K=8 self-consistency at up to
-  32,768 tokens over the **943 private questions** (≈31.8 M generated tokens at the measured
-  ~5–9.5 K tok/s aggregate throughput). Single GPU; no multi-GPU / sharding.
+- **Approx. full inference time:** **~1–2 hours** for the complete run 
+    * K=8 self-consistency at up to 32,768 tokens over the 943 private questions*( approximately 31.8 M generated tokens at the measured ~5–9.5 K tok/s aggregate throughput). Single GPU; no multi-GPU / sharding.
 - Also runs on a single **24 GB** card (e.g. RTX 4090) with lighter flags (see “Small-GPU” below).
 
-## Model weights setup
+## Model Weights Setup
 
-**No fine-tuned checkpoint to download.** The final system uses the **designated base model**
-[`Qwen/Qwen3-4B-Thinking-2507`](https://huggingface.co/Qwen/Qwen3-4B-Thinking-2507), which **vLLM
-auto-downloads from the HuggingFace Hub on the first run** — there is nothing to place in a directory.
-(Optionally set `HF_HOME=/path/to/cache` to control where the weights are cached.)
+The final model uses the **designated base model** [`Qwen/Qwen3-4B-Thinking-2507`](https://huggingface.co/Qwen/Qwen3-4B-Thinking-2507), which is auto-downloaded from HuggingFace on the first run.
 
 ## How to run — `run_inference()`
 
-`run_inference()` performs the **whole pipeline live**: load the base model → self-consistency
-inference on the private set → all post-processing (the deterministic `gated` selector) → write the
-final Kaggle CSV (`id,response`, full unedited trace per row).
+`run_inference()` performs the **whole pipeline**: 
+1. Load the base model
+2. Perform self-consistency inference on the private set
+3. All post-processing (the deterministic `gated` selector)
+4. Output the final CSV for testing.
 
 ```bash
 # install deps
@@ -31,16 +27,16 @@ python3.10 -m venv .venv && .venv/bin/pip install -r requirements.txt
 python run_inference.py --data data/private.jsonl --out submission.csv
 ```
 
-From Python:
+**From Python:**
 
 ```python
 from run_inference import run_inference
 run_inference("data/private.jsonl", "submission.csv")
 ```
 
-**Small-GPU (24 GB) smoke (RTX 4090)** — the `local` profile auto-uses `gpu_memory_utilization=0.88` + low
-concurrency; lower `--max-num-seqs` / `--max-tokens` further if you hit OOM. On WSL, prefix with the
-NVML path so vLLM detects the GPU:
+**If using a small GPU (24 GB) (RTX 4090)**
+* the `local` profile auto-uses `gpu_memory_utilization=0.88` + low concurrency
+  * lower `--max-num-seqs` / `--max-tokens` further if you hit OOM. 
 
 ```bash
 LD_LIBRARY_PATH=/usr/lib/wsl/lib:$LD_LIBRARY_PATH PIPELINE_PROFILE=local \
@@ -48,13 +44,13 @@ python run_inference.py --data data/private.jsonl --out /tmp/smoke5.csv \
   --limit 5 --k 2 --max-tokens 4096 --max-num-seqs 2
 ```
 
-## Method & final hyperparameters (reproducibility)
+## Method & Final Hyperparameters
 
-Base `Qwen/Qwen3-4B-Thinking-2507` + prompt **v6** + **self-consistency (K=8)** + a deterministic,
-model-intrinsic **`gated`** selector that votes over the K samples and submits a *format-valid*
-representative trace (fixes double-print / scatter / wrong-slot-count failures the grader silently
-zeroes). All model-intrinsic, offline vLLM only — no external APIs/tools/calculators, no human
-labeling of the test set; the submitted `response` is the model's **unedited** trace.
+We used `Qwen/Qwen3-4B-Thinking-2507` as the base model, paired with prompt **v6** and **self-consistency with K=8**. In addition, we built into the model a deterministic, **`gated`** selector that votes among the 8 samples and chooses the strongest output and submits it in a judger-compatible format. 
+
+This helped avoid formatting mistakes which the grader scores as zero, such as double-printing, scattered outputs, etc. 
+
+The setup is model-intrinsic and runs offline with vLLM only. We did not use external APIs, tools, calculators, or hand label the test set. The submitted response is the model’s own unedited trace.
 
 | Hyperparameter | Value |
 |---|---|
@@ -67,16 +63,32 @@ labeling of the test set; the submitted `response` is the model's **unedited** t
 | max_tokens | 32768 |
 | selector | `gated` (`src/inference/format_gate.py`) |
 
-Results are not bit-identical run-to-run (sampling variance) but overall accuracy is stable.
 
-## What's here
+## Folder Structure
 
-| Path | Purpose |
-|---|---|
-| `run_inference.py` | **Single entry point** — call this to reproduce the submission CSV. |
-| `src/inference/generate_submission.py` | Implements `run_inference()` (load → SC → save raw → gated → CSV). |
-| `src/inference/format_gate.py`, `sc_select.py` | The `gated` selector + grader-faithful primitives. |
-| `src/prompts_v6.py` (+ `prompts.py`, `prompts_v3.py`) | The v6 prompt. |
-| `judger.py`, `utils.py` | Official grader (READ-ONLY) used by the selector. |
-| `data/private.jsonl` | The private inference input (943 questions). |
-| `submission_base_sc8_gated.csv` | The final submission produced by this pipeline. |
+```text
+.
+├── data
+│   └── private.jsonl                         # private inference input with 943 questions
+│
+├── src
+│   ├── inference
+│   │   ├── generate_submission.py            # runs the full pipeline
+│   │   ├── format_gate.py                    # gated selector logic for format-valid outputs
+│   │   └── sc_select.py                      # self-consistency selection utilities and grader-faithful checks
+│   │
+│   ├── prompts_v6.py                         # main v6 prompt used for submission
+│   ├── prompts.py                            # earlier prompt version kept for reference
+│   └── prompts_v3.py                         # earlier prompt version kept for reference
+│
+├── judger.py                                 # official grader logic, treated as read-only
+├── utils.py                                  # official helper utilities, treated as read-only
+├── run_inference.py                          # single entry point to reproduce the submission CSV
+├── requirements.txt                          # Python dependencies
+├── .gitignore                                # files and folders excluded from version control
+└── submission_base_sc8_gated.csv             # final submission generated by the pipeline
+```
+
+## AI Disclaimer
+
+AI tools were used during development to support code formatting, debugging, implementation details, and final codebase cleanup. In particular, we used Claude Code to help organize the repository, refine formatting logic, improve readability, and troubleshoot issues in the codebase. AI was also used while setting up the B200 server, resolving environment-related problems, and finding potential open-source datasets for training. All datasets, core design decisions, testing, validation, and final submission choices were reviewed and approved by the team.
