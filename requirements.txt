@@ -1,0 +1,40 @@
+# PyTorch CUDA 12.8 wheels for Blackwell (sm_120) support.
+# Torch on PyPI ships older CUDA builds; we need cu128 for RTX PRO 6000 Blackwell.
+--extra-index-url https://download.pytorch.org/whl/cu128
+
+# Proven-working stack from 2026-05-27 bump (see LAB_LOG "Stack bump" entry).
+# Install loose with uv:
+#   uv pip install -r requirements.txt --index-strategy unsafe-best-match \
+#     --override <(echo "torch==2.11.0+cu128")
+# The torch override stops unsloth's torch<2.11 metadata from downgrading us.
+torch==2.11.0+cu128
+torchvision==0.26.0+cu128
+torchaudio==2.11.0+cu128
+triton==3.6.0
+
+# Inference / training frameworks
+vllm==0.21.0
+transformers>=4.56,<5.0   # carries its own huggingface-hub<1.0 constraint — let the resolver honor it
+unsloth==2026.5.5
+unsloth_zoo
+trl
+peft
+datasets
+accelerate
+bitsandbytes
+
+# vLLM acceleration
+flashinfer-python
+
+# Judging / utilities
+sympy
+numpy
+tqdm
+antlr4-python3-runtime==4.11.1
+
+# Jupyter
+ipykernel
+jupyterlab
+ipywidgets
+widgetsnbextension
+jupyterlab_widgets
